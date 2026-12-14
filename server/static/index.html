@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NewsSim · Jaccard vs Cosine</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='16' r='9' fill='%23257de0' fill-opacity='.85'/%3E%3Ccircle cx='20' cy='16' r='9' fill='%23f47230' fill-opacity='.85'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/vendor/plotly.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a class="brand" href="#/search" aria-label="NewsSim home">
+      <svg viewBox="0 0 40 28" aria-hidden="true"><circle cx="14" cy="14" r="12" class="lens-c"/><circle cx="26" cy="14" r="12" class="lens-j"/></svg>
+      <span>NewsSim</span>
+    </a>
+    <a href="#/search" data-page="search">Search</a>
+    <a href="#/compare" data-page="compare">Compare two</a>
+    <a href="#/evaluation" data-page="evaluation">Evaluation</a>
+    <a href="#/map" data-page="map">Document map</a>
+    <a href="#/dataset" data-page="dataset">Dataset</a>
+    <a href="#/method" data-page="method">How it works</a>
+    <div class="rail-foot">
+      <span class="key"><i class="sw c"></i>Cosine · TF-IDF vectors</span>
+      <span class="key"><i class="sw j"></i>Jaccard · word sets</span>
+      <a class="api-link" href="/docs" target="_blank" rel="noopener">API reference</a>
+    </div>
+  </nav>
+
+  <main id="main">
+
+    <!-- ============================ SEARCH ============================ -->
+    <section class="page" id="page-search">
+      <header class="page-head">
+        <h1>Find similar news, two ways</h1>
+        <p class="lede">Paste an article or a few sentences. The same cleaned words are compared with every BBC
+          article as a <b class="t-c">TF-IDF vector</b> (cosine) and as a <b class="t-j">set of words</b> (Jaccard).</p>
+      </header>
+
+      <form id="search-form" class="composer">
+        <label for="query" class="sr-only">Article text</label>
+        <textarea id="query" rows="6" placeholder="e.g. Manchester United won an important football match after scoring three goals against Liverpool…" required></textarea>
+        <div class="composer-bar">
+          <div class="samples" id="samples">
+            <span class="muted">Try:</span>
+            <button type="button" class="chip" data-sample="short">Short football story</button>
+            <button type="button" class="chip" data-sample="tech">Tech headline</button>
+            <button type="button" class="chip" data-random="1">Random BBC article</button>
+          </div>
+          <label class="topk">Results <select id="topk"><option>5</option><option selected>10</option><option>20</option></select></label>
+          <button class="btn primary" type="submit">Compare similarity</button>
+        </div>
+      </form>
+
+      <div id="search-out" class="search-out" hidden>
+        <div class="agree-strip" id="agree-strip"></div>
+        <div class="duel">
+          <div class="duel-col" id="col-cosine"><h2 class="col-h c">Cosine <small>TF-IDF vectors</small></h2><ol class="results" id="res-cosine"></ol></div>
+          <svg class="spine" id="spine" aria-hidden="true"></svg>
+          <div class="duel-col" id="col-jaccard"><h2 class="col-h j">Jaccard <small>word sets</small></h2><ol class="results" id="res-jaccard"></ol></div>
+        </div>
+        <div class="grid-2 below">
+          <figure class="panel"><figcaption>How each measure scores <em>every</em> article for this query</figcaption><div id="chart-dist" class="chart h260"></div>
+            <p class="note">Jaccard divides by the size of the union, so long articles push its scores toward zero; cosine is normalised by vector length.</p></figure>
+          <figure class="panel"><figcaption>Average score per category</figcaption><div id="chart-percat" class="chart h260"></div>
+            <p class="note" id="query-meta"></p></figure>
+        </div>
+      </div>
+      <div id="search-empty" class="empty">
+        <p>Results appear here as two facing lists. Lines between them link articles that <b>both</b> measures found; a flat line means the same rank, a steep one means they disagree.</p>
+      </div>
+    </section>
+
+    <!-- ============================ COMPARE ============================ -->
+    <section class="page" id="page-compare" hidden>
+      <header class="page-head">
+        <h1>Compare two documents</h1>
+        <p class="lede">Pick two BBC articles or paste your own texts and see every measure on the same pair.</p>
+      </header>
+      <form id="compare-form" class="pair">
+        <div class="pair-side" data-side="a">
+          <div class="pair-tools"><b>Document A</b>
+            <button type="button" class="chip" data-pick="random">Random article</button>
+            <label class="inline">or article # <input type="number" min="0" class="doc-id" placeholder="id"></label></div>
+          <textarea rows="7" placeholder="Paste text, or pick an article above"></textarea>
+          <p class="pair-meta muted"></p>
+        </div>
+        <div class="pair-side" data-side="b">
+          <div class="pair-tools"><b>Document B</b>
+            <button type="button" class="chip" data-pick="random">Random article</button>
+            <button type="button" class="chip" data-pick="same">Same category as A</button>
+            <label class="inline">or article # <input type="number" min="0" class="doc-id" placeholder="id"></label></div>
+          <textarea rows="7" placeholder="Paste text, or pick an article above"></textarea>
+          <p class="pair-meta muted"></p>
+        </div>
+        <div class="pair-go"><button class="btn primary" type="submit">Compare A and B</button></div>
+      </form>
+      <div id="compare-out" hidden>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Every measure on this pair</figcaption><div id="chart-measures" class="chart h320"></div></figure>
+          <figure class="panel"><figcaption>The set view: what Jaccard sees</figcaption><div id="venn" class="venn"></div></figure>
+        </div>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>The vector view: words that drive the cosine score</figcaption><div id="chart-contrib" class="chart h320"></div></figure>
+          <figure class="panel"><figcaption>Shared and distinctive words <span class="muted">(rarest first)</span></figcaption><div id="term-lists"></div></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ EVALUATION ============================ -->
+    <section class="page" id="page-evaluation" hidden>
+      <header class="page-head">
+        <h1>Evaluation</h1>
+        <p class="lede">Every one of the <span data-k="n_docs">2,126</span> articles is used once as a query against all the others
+          (leave-one-out). An article from the same category counts as a relevant match. Numbers come from
+          <code>scripts/run_evaluation.py</code>.</p>
+      </header>
+      <div id="eval-missing" class="empty" hidden><p>No evaluation results yet. Run <code>python scripts/run_evaluation.py</code>, then reload.</p></div>
+      <div id="eval-body">
+        <div class="verdicts" id="verdicts"></div>
+
+        <h2 class="sec">1 · Retrieval quality</h2>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Precision@k: share of the top k results from the query's category</figcaption><div id="ev-pk" class="chart h320"></div></figure>
+          <figure class="panel"><figcaption>All measures and variants (MAP, 95% bootstrap CI)</figcaption><div id="ev-ablation" class="chart h320"></div></figure>
+        </div>
+        <div class="table-wrap"><table class="data" id="ev-table"></table></div>
+
+        <h2 class="sec">2 · Score comparison</h2>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Jaccard vs cosine for all 2.26 million article pairs (density, log scale)</figcaption><div id="ev-hex" class="chart h360"></div></figure>
+          <figure class="panel"><figcaption>Same-category vs different-category pairs</figcaption><div id="ev-sep" class="chart h360"></div></figure>
+        </div>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Mean similarity between categories: cosine</figcaption><div id="ev-heat-c" class="chart h320"></div></figure>
+          <figure class="panel"><figcaption>Mean similarity between categories: Jaccard</figcaption><div id="ev-heat-j" class="chart h320"></div></figure>
+        </div>
+
+        <h2 class="sec">3 · Consistency</h2>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Do the two measures return the same neighbours? (top-k overlap)</figcaption><div id="ev-overlap" class="chart h300"></div></figure>
+          <figure class="panel"><figcaption>Query length: Precision@5 when only the first n words are used</figcaption><div id="ev-qlen" class="chart h300"></div></figure>
+        </div>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Stability of the top-10 when words are deleted from the query</figcaption><div id="ev-del" class="chart h300"></div></figure>
+          <figure class="panel"><figcaption>Stability of the top-10 when words are replaced with random ones</figcaption><div id="ev-rep" class="chart h300"></div></figure>
+        </div>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>Length bias: same-vs-different AUC by length ratio of the pair</figcaption><div id="ev-len" class="chart h300"></div></figure>
+          <figure class="panel"><figcaption>Spectral clustering on each similarity matrix vs true categories</figcaption><div id="ev-clu" class="chart h300"></div></figure>
+        </div>
+
+        <h2 class="sec">4 · Where they disagree most</h2>
+        <div class="grid-2" id="ev-disagree"></div>
+
+        <h2 class="sec">5 · Scaling Jaccard with MinHash + LSH</h2>
+        <div class="grid-2">
+          <figure class="panel"><figcaption>MinHash error vs number of hash functions</figcaption><div id="ev-mh" class="chart h300"></div></figure>
+          <figure class="panel"><figcaption>LSH: probability a pair becomes a candidate (32 bands × 4 rows)</figcaption><div id="ev-lsh" class="chart h300"></div></figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ MAP ============================ -->
+    <section class="page" id="page-map" hidden>
+      <header class="page-head">
+        <h1>Document map</h1>
+        <p class="lede">t-SNE places articles that a measure finds similar close together. The same 2,126 articles, laid out by each measure. Click a point to open the article.</p>
+      </header>
+      <div id="map-missing" class="empty" hidden><p>Map not computed yet. Run <code>python scripts/run_evaluation.py</code> (without <code>--fast</code>).</p></div>
+      <div class="grid-2">
+        <figure class="panel"><figcaption class="t-c">Cosine on TF-IDF</figcaption><div id="map-c" class="chart h520"></div></figure>
+        <figure class="panel"><figcaption class="t-j">Jaccard on word sets</figcaption><div id="map-j" class="chart h520"></div></figure>
+      </div>
+    </section>
+
+    <!-- ============================ DATASET ============================ -->
+    <section class="page" id="page-dataset" hidden>
+      <header class="page-head">
+        <h1>The BBC News dataset</h1>
+        <p class="lede">2,225 articles from five sections of BBC News (Greene &amp; Cunningham, 2006). Exact duplicate articles are removed before anything else.</p>
+      </header>
+      <div class="facts" id="facts"></div>
+      <div class="grid-2">
+        <figure class="panel"><figcaption>Articles per category</figcaption><div id="ds-cats" class="chart h300"></div></figure>
+        <figure class="panel"><figcaption>Distinct terms per article (after cleaning)</figcaption><div id="ds-len" class="chart h300"></div></figure>
+      </div>
+      <figure class="panel"><figcaption>Most characteristic words of each category (mean TF-IDF weight)</figcaption><div id="ds-terms" class="term-grid"></div></figure>
+      <figure class="panel">
+        <figcaption>Browse articles</figcaption>
+        <div class="browse-bar"><input id="browse-q" type="search" placeholder="Filter by a word, e.g. oil"><select id="browse-cat"><option value="">All categories</option></select></div>
+        <div class="table-wrap"><table class="data" id="browse"></table></div>
+      </figure>
+    </section>
+
+    <!-- ============================ METHOD ============================ -->
+    <section class="page" id="page-method" hidden>
+      <header class="page-head">
+        <h1>How it works</h1>
+        <p class="lede">One preprocessing function feeds two representations. Everything after that point differs only in the measure.</p>
+      </header>
+      <ol class="pipeline">
+        <li><b>Load &amp; clean</b><span>2,225 rows → remove 99 exact duplicates → 2,126 articles</span></li>
+        <li><b>Tokenise</b><span>lower-case, keep letters only, drop words shorter than 2 letters and 329 stop words</span></li>
+        <li class="fork"><b>Represent</b>
+          <span class="two"><em class="t-c">TF-IDF vector</em> one weight per word in the 27,578-word vocabulary</span>
+          <span class="two"><em class="t-j">Word set</em> the distinct words, as a 0/1 row of the same vocabulary</span></li>
+        <li class="fork"><b>Measure</b>
+          <span class="two"><em class="t-c">cos(u,v) = u·v / (‖u‖‖v‖)</em></span>
+          <span class="two"><em class="t-j">J(A,B) = |A∩B| / |A∪B|</em></span></li>
+        <li><b>Rank &amp; compare</b><span>top-k lists, rank agreement, precision against categories, robustness tests</span></li>
+      </ol>
+      <div class="grid-2 prose">
+        <div>
+          <h2>Why the scores look so different</h2>
+          <p>Jaccard counts every distinct word equally and divides by everything either text contains. A 15-word query against a 200-word article can reach at most 15/200 = 0.075, however relevant it is. Cosine weights rare words (names, places) higher through IDF and ignores length through normalisation, so its numbers are larger.</p>
+          <p>Because the two scales differ, compare <b>rankings</b>, not raw percentages.</p>
+        </div>
+        <div>
+          <h2>Variants included</h2>
+          <ul id="measure-list"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-inner">
+    <button class="drawer-close" type="button" aria-label="Close article">×</button>
+    <div id="drawer-body"></div>
+  </div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
