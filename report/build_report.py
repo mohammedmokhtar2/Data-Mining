@@ -34,7 +34,11 @@ def code(obj, title):
 
 
 def img(name, cap, n):
-    return f'<figure><img src="screens/{name}.png"><figcaption>Figure {n}: {cap}</figcaption></figure>'
+    return f'<figure class="shot"><img src="screens/{name}.png"><figcaption>Figure {n}: {cap}</figcaption></figure>'
+
+
+def chart(name, cap, n):
+    return f'<figure><img src="../results/figures/{name}.png"><figcaption>Figure {n}: {cap}</figcaption></figure>'
 
 
 LABEL = {"jaccard": "Jaccard (word sets)", "cosine": "Cosine (TF-IDF)", "cosine_sublinear": "Cosine (log-TF-IDF)",
@@ -88,7 +92,8 @@ table.d td {{ padding: 3px 6px; border-bottom: 1px solid #dde4ec; }}
 table.d tr.main td {{ font-weight: 700; }}
 .cap {{ font-size: 9pt; color:#51637a; margin-top: -4px; }}
 figure {{ margin: 8px 0 12px; page-break-inside: avoid; text-align:center; }}
-figure img {{ max-width: 100%; max-height: 205mm; border: 1px solid #dde4ec; }}
+figure img {{ max-width: 100%; }}
+figure.shot img {{ max-height: 118mm; border: 1px solid #dde4ec; }}
 figcaption {{ font-size: 9pt; color:#51637a; margin-top: 4px; }}
 .listing {{ page-break-inside: avoid; margin: 6px 0 8px; }}
 .lt {{ font-size: 9pt; font-weight: 700; color:#51637a; }}
@@ -177,12 +182,13 @@ spectral clustering and MinHash/LSH. 95% confidence intervals use 2,000 bootstra
 <tr><td>Document map</td><td>t-SNE maps of the corpus built from 1−cosine and 1−Jaccard distances; click a point to read the article and its neighbours.</td></tr>
 <tr><td>Dataset explorer</td><td>Cleaning summary, statistics, characteristic words, searchable article browser.</td></tr>
 <tr><td>REST API (FastAPI)</td><td><code>/api/search</code>, <code>/api/compare</code>, <code>/api/article/{{id}}</code>, <code>/api/evaluation</code> …, auto-documented at <code>/docs</code>.</td></tr>
+<tr><td>Analysis notebook</td><td><code>notebooks/02_newssim_analysis.ipynb</code>: the whole pipeline step by step with outputs, using the same package.</td></tr>
 <tr><td>Reproducible evaluation</td><td><code>scripts/run_evaluation.py</code> recomputes every number in ≈ 95 s; 19 unit/API tests (<code>pytest</code>).</td></tr></table>
-{img('search', 'Search page with the original test query. Cosine favours articles naming the clubs (Liverpool, Man Utd); Jaccard favours general football vocabulary. 3 of 10 articles are found by both.', 2)}
+{img('search_top', 'Search page with the original test query. Cosine favours articles naming the clubs (Liverpool, Man Utd); Jaccard favours general football vocabulary. 3 of 10 articles are found by both.', 2)}
 {img('compare', 'Compare page: "Virgin Blue" (airline) vs "Virgin Radio". One rare repeated word gives cosine 0.418, while the sets share only 3 of 169 words (Jaccard 0.018).', 3)}
 
 <h1>5. Source Code and Explanation of Key Parts</h1>
-<p>Project layout: <code>newssim/</code> (core), <code>server/</code> (FastAPI + dashboard), <code>scripts/run_evaluation.py</code>, <code>tests/</code>,
+<p>Project layout: <code>newssim/</code> (core), <code>server/</code> (FastAPI + dashboard), <code>notebooks/02_newssim_analysis.ipynb</code>, <code>scripts/run_evaluation.py</code>, <code>tests/</code>,
 <code>results/</code>, <code>report/</code>; the original notebook and Streamlit app are kept in <code>notebooks/</code> and <code>legacy/</code>.</p>
 <h2>5.1 Tokenization (newssim/preprocessing.py)</h2>
 <p>The single source of truth for turning text into tokens; the regular expression keeps letters only and the list comprehensions remove short words and stop words.</p>
@@ -207,6 +213,7 @@ spectral clustering and MinHash/LSH. 95% confidence intervals use 2,000 bootstra
 <h1>6. Results and Evaluation</h1>
 <h2>6.1 Similarity score comparison</h2>
 <table class="d"><tr><th>Measure</th><th>P@1</th><th>P@10</th><th>MAP</th><th>MRR</th><th>nDCG@10</th><th>10-NN acc.</th><th>ROC-AUC</th><th>ms/query</th></tr>{rows}</table>
+{chart('fig_retrieval', 'Precision@k for every measure (left) and MAP with 95% bootstrap confidence intervals (right).', 4)}
 <p class="cap">Table 1: leave-one-out retrieval over {D['n_docs']:,} queries. MAP 95% CI: cosine [{f(M['cosine']['map_ci'][0])}, {f(M['cosine']['map_ci'][1])}], Jaccard [{f(M['jaccard']['map_ci'][0])}, {f(M['jaccard']['map_ci'][1])}].</p>
 <p><b>Scale.</b> The scores live on very different scales: mean cosine over all pairs is {f(M['cosine']['summary']['mean'],4)}, mean Jaccard {f(M['jaccard']['summary']['mean'],4)}. Jaccard divides by the union,
 so it is capped by the length ratio: J ≤ min(|A|,|B|)/max(|A|,|B|). Raw percentages of the two measures must therefore not be compared; rankings can.</p>
@@ -214,6 +221,8 @@ so it is capped by the length ratio: J ≤ min(|A|,|B|)/max(|A|,|B|). Raw percen
 <b>Separation.</b> Cosine separates same-category from different-category pairs slightly better (AUC {f(M['cosine']['separation']['auc'])} vs {f(M['jaccard']['separation']['auc'])}).
 <b>Retrieval.</b> At the very top of the ranking Jaccard does better on full articles (P@10 {f(M['jaccard']['precision_at_k']['10'])} vs {f(M['cosine']['precision_at_k']['10'])}; Jaccard better on {pt['b_better']} queries, cosine on {pt['a_better']}, p &lt; 0.001), while MAP is a statistical tie.
 The best measures are the two that combine both ideas: <b>weighted Jaccard</b> on TF-IDF (MAP {f(M['weighted_jaccard']['map'])}) and <b>cosine on log-TF-IDF</b> (MAP {f(M['cosine_sublinear']['map'])}).</p>
+{chart('fig_scores', 'Left: Jaccard vs cosine for every pair of articles. Middle/right: score distributions of same-category and different-category pairs.', 5)}
+{chart('fig_heatmaps', 'Mean similarity between and within the five categories. The diagonal (same category) is highest for both measures.', 6)}
 <p><b>Original test query.</b> Table 2 repeats the v1 example with the corrected pipeline: Jaccard now finds relevant sport articles (best score 0.086 instead of 0.044 in v1).</p>
 <table class="d"><tr><th>#</th><th>Cosine result</th><th>Cat.</th><th>Score</th><th>Jaccard result</th><th>Cat.</th><th>Score</th></tr>{exrows}</table>
 <p class="cap">Table 2: top-5 for "Manchester United won an important football match…".</p>
@@ -222,12 +231,15 @@ The best measures are the two that combine both ideas: <b>weighted Jaccard</b> o
 <p><b>Agreement between the measures.</b> Average overlap of the two top-k lists: top-1 {p(CMP['topk_overlap']['1'],0)}, top-10 {p(CMP['topk_overlap']['10'],0)}, top-50 {p(CMP['topk_overlap']['50'],0)};
 rank-biased overlap {f(CMP['rbo_mean'],2)}; per-query Spearman over full rankings {f(CMP['per_query_spearman']['mean'],2)}. So the measures order the bulk of the corpus alike
 but frequently disagree on <i>which</i> articles are the closest.</p>
+{chart('fig_consistency', 'Left: how many articles the two top-k lists share. Right: Precision@5 when the query is only the first n words of an article.', 7)}
 <table class="d"><tr><th>Query length (first n words)</th><th>Cosine P@5</th><th>Jaccard P@5</th><th>Weighted Jaccard P@5</th></tr>{qrows}</table>
 <p class="cap">Table 3: effect of query length. Cosine wins below ≈20 words (IDF matters when few words are available); Jaccard wins for long queries.</p>
 <table class="d"><tr><th>Words removed / replaced</th><th>Cosine (deletion)</th><th>Jaccard (deletion)</th><th>Cosine (random replacement)</th><th>Jaccard (random replacement)</th></tr>{srows}</table>
 <p class="cap">Table 4: share of the original top-10 that is still returned (400 random queries). Cosine is consistently more stable.</p>
+{chart('fig_robustness', 'Share of the original top-10 that survives when words of the query are deleted (left) or replaced by random corpus words (right).', 8)}
 <p><b>Length bias.</b> Jaccard's AUC falls to {f(CMP['length_bias']['auc']['jaccard'][0])} for pairs whose length ratio is below 0.2, against {f(CMP['length_bias']['auc']['cosine'][0])} for cosine, confirming the union penalty on pairs of very different length.</p>
 <p><b>Clustering.</b> Spectral clustering (5 clusters) on each similarity matrix, compared with the true categories:</p>
+{chart('fig_length_clustering', 'Left: same-vs-different AUC by length ratio of the pair (Jaccard suffers most for very unequal lengths). Right: spectral clustering on each similarity matrix.', 9)}
 <table class="d"><tr><th>Measure</th><th>ARI</th><th>NMI</th><th>Purity</th></tr>{crows}</table>
 <h2>6.3 Where the measures disagree</h2>
 <table class="d"><tr><th>Pair</th><th>Categories</th><th>Cosine</th><th>Jaccard</th></tr>{drows}</table>
@@ -236,8 +248,8 @@ but frequently disagree on <i>which</i> articles are the closest.</p>
 <p>MinHash signatures estimate Jaccard with mean absolute error {f(E['minhash']['n_perm_error']['128']['mae'],4)} at 128 hash functions. LSH with 32 bands × 4 rows (threshold ≈ {f(lsh['threshold'],2)}) proposes only
 {lsh['candidates']:,} of {lsh['total_pairs']:,} pairs as candidates yet finds {p(lsh['recall_j_ge_0_5'],0)} of the {lsh['pairs_j_ge_0_5']} near-duplicate pairs with J ≥ 0.5; the measured candidate
 probability follows the theoretical S-curve 1 − (1 − sʳ)ᵇ.</p>
-{img('evaluation', 'Evaluation page of the dashboard (top part): headline verdicts, Precision@k curves, MAP with confidence intervals, metric table and score comparison.', 4)}
-{img('map', 't-SNE maps of the corpus from cosine (left) and Jaccard (right) distances; both recover the five categories, sport and politics most clearly.', 5)}
+{chart('fig_minhash', 'Left: MinHash error falls with signature length. Right: measured LSH candidate probability follows the theoretical S-curve.', 10)}
+{img('map', 't-SNE maps of the corpus from cosine (left) and Jaccard (right) distances; both recover the five categories, sport and politics most clearly.', 11)}
 
 <h1>7. Conclusion</h1>
 <p>Jaccard and cosine agree on the overall structure of the BBC corpus but behave differently in practice. <b>Jaccard</b> is simple,
@@ -249,6 +261,8 @@ collections. The project delivers a reusable, tested package, a reproducible eva
 <h2>How to run</h2>
 <pre>pip install -r requirements.txt
 python scripts/run_evaluation.py        # recompute results (~95 s)
+python scripts/make_figures.py          # report charts
+python scripts/make_notebook.py         # re-run the analysis notebook
 uvicorn server.app:app                  # open http://127.0.0.1:8000
 pytest                                  # 19 tests</pre>
 <h1>References</h1>
